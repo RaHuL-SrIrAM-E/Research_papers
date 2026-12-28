@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+.env
+.env.*
+!.env.example
+
+# data, weights and bulky run outputs
+/datasets/*
+!/datasets/README.md
+papers/**/data/
+papers/**/artifacts/
+*.pt
+*.safetensors
+*.ckpt
