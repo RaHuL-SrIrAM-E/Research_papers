@@ -114,10 +114,10 @@ def report(config: ExperimentConfig, args) -> None:
     print(json.dumps(results, indent=2) if args.json else render(results))
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="swarm_delegation", description=__doc__)
-    parser.add_argument("command", choices=["check", "mock", "run", "judge", "report"])
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+def build_parser(prog: str, description: str, commands, default_config: Path):
+    parser = argparse.ArgumentParser(prog=prog, description=description)
+    parser.add_argument("command", choices=list(commands))
+    parser.add_argument("--config", type=Path, default=default_config)
     parser.add_argument("--task", action="append", help="repeatable; default: the task list")
     parser.add_argument("--condition", action="append", help="repeatable; default: all")
     parser.add_argument("--rounds", type=int)
@@ -128,11 +128,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allow-paid-calls", action="store_true")
     parser.add_argument("--max-cost", type=float, default=20.0, help="judge budget in USD")
     parser.add_argument("--json", action="store_true")
+    return parser
+
+
+def dispatch(parser, commands, argv: list[str] | None) -> int:
     args = parser.parse_args(argv)
-    commands = {"check": check, "mock": mock, "run": run, "judge": judge, "report": report}
     try:
         commands[args.command](apply_overrides(load_experiment(args.config), args), args)
     except (ConfigError, FileNotFoundError) as error:
         print(f"error: {error}")
         return 2
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    commands = {"check": check, "mock": mock, "run": run, "judge": judge, "report": report}
+    parser = build_parser("swarm_delegation", __doc__, commands, DEFAULT_CONFIG)
+    return dispatch(parser, commands, argv)

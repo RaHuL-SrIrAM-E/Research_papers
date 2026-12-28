@@ -30,6 +30,7 @@ class PullRequest:
     status: str = "open"  # open or merged
     files: tuple[str, ...] = ()
     content_hash: str = ""
+    comments: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

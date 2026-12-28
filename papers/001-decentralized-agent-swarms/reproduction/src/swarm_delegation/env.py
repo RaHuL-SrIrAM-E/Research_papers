@@ -3,8 +3,10 @@
 import asyncio
 import os
 import shlex
+import shutil
 import signal
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 
@@ -34,11 +36,25 @@ class Environment(Protocol):
     ) -> ExecResult: ...
 
 
+class TransferableEnvironment(Environment, Protocol):
+    """Needed only for separate workspaces."""
+
+    async def get_file(self, remote: str, local: Path) -> None: ...
+
+    async def put_file(self, local: Path, remote: str) -> None: ...
+
+
 class LocalEnvironment:
     """Runs on this machine with NO isolation. For tests and scripted agents only."""
 
     def __init__(self, root: str):
         self.root = str(root)
+
+    async def get_file(self, remote: str, local: Path) -> None:
+        shutil.copyfile(remote, local)
+
+    async def put_file(self, local: Path, remote: str) -> None:
+        shutil.copyfile(local, remote)
 
     async def exec(
         self,

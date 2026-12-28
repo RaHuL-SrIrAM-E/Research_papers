@@ -1,0 +1,6 @@
+[condition]
+name = "pr_board_n1"
+n_agents = 1
+coordination = true
+workspace = "separate"
+channels = ["pr", "board"]

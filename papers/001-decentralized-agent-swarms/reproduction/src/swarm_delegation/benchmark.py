@@ -5,6 +5,7 @@ import json
 import os
 import shlex
 import tempfile
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,6 +16,7 @@ from .config import Condition, ConfigError, ExperimentConfig
 from .env import LocalEnvironment
 from .events import EventLog
 from .llm import ClientFactory, ScriptedClient
+from .separate import LocalPeers, PeerProvider
 from .swarm import Swarm
 
 
@@ -40,13 +42,13 @@ class Benchmark(Protocol):
 
 def build_swarm(
     config: ExperimentConfig, condition: Condition, env, clients: ClientFactory,
-    log: EventLog, max_cost: float | None,
+    log: EventLog, max_cost: float | None, peers: PeerProvider | None = None,
 ) -> Swarm:
     table = config.swarm.reference_cost
     reference = ReferenceCost.load(config.resolve(table)) if table else None
     return Swarm(
         condition, config.swarm, env, clients, log,
-        reference=reference, pricing=config.pricing, max_cost_usd=max_cost,
+        reference=reference, pricing=config.pricing, max_cost_usd=max_cost, peers=peers,
     )
 
 
@@ -124,7 +126,10 @@ class MockBenchmark:
             local = type(settings)(**{**settings.__dict__, "workdir": str(workdir),
                                       "state_dir": str(Path(tmp).resolve() / "state")})
             config = type(self.config)(**{**self.config.__dict__, "swarm": local})
-            swarm = build_swarm(config, condition, env, self.clients(condition), log, max_cost)
+            peers = LocalPeers() if condition.workspace == "separate" else None
+            swarm = build_swarm(
+                config, condition, env, self.clients(condition), log, max_cost, peers
+            )
             try:
                 agent = await swarm.run(spec.instruction)
             except Exception as error:
@@ -165,6 +170,13 @@ class TerminalBench:
             raise ConfigError(f"tasks not found under {self.tasks_dir}: {missing}")
         return names
 
+    def horizon(self, task: str) -> float:
+        with (self.tasks_dir / task / "task.toml").open("rb") as f:
+            official = tomllib.load(f).get("agent", {}).get("timeout_sec")
+        if not official:
+            raise ConfigError(f"{task}: task.toml has no agent timeout")
+        return official * self.config.swarm.horizon_fraction
+
     def command(self, task: str, run_dir: Path) -> list[str]:
         benchmark = self.config.benchmark
         return [
@@ -193,6 +205,8 @@ class TerminalBench:
             "max_cost_usd": max_cost,
             "allow_paid_calls": self.allow_paid_calls,
         }
+        if self.config.swarm.horizon_fraction is not None:
+            trial["horizon_sec"] = self.horizon(task)
         (artifacts / "trial.json").write_text(json.dumps(trial))
         source = str(Path(__file__).resolve().parents[1])
         path = os.pathsep.join(filter(None, [source, os.environ.get("PYTHONPATH")]))

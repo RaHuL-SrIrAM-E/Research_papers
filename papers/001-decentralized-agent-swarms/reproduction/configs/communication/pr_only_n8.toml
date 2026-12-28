@@ -1,0 +1,6 @@
+[condition]
+name = "pr_only_n8"
+n_agents = 8
+coordination = true
+workspace = "separate"
+channels = ["pr"]

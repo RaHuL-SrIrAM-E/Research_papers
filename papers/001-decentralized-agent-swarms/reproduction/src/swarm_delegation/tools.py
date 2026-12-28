@@ -5,6 +5,7 @@ import json
 import posixpath
 from dataclasses import dataclass
 
+from .channels import tool_names
 from .config import Condition, SwarmSettings
 from .coordination import BOARD_TYPES, CoordinationError, Hub, Update, VoteTracker
 from .env import Environment, q
@@ -55,7 +56,8 @@ VOTE_TOOL = spec("vote_done", "Vote that the task is complete on the current mai
 def tools_for(condition: Condition) -> tuple[ToolSpec, ...]:
     tools = LOCAL_TOOLS
     if condition.coordination:
-        tools += COORDINATION_TOOLS
+        enabled = tool_names(condition.channels)
+        tools += tuple(t for t in COORDINATION_TOOLS if t.name in enabled)
     if condition.completion_voting:
         tools += (VOTE_TOOL,)
     return tools
@@ -166,24 +168,31 @@ class Toolbox:
         self.hub.send(self.worker, None, text)
         return "sent"
 
+    def _announce(self, note: str, channel: str = "pr") -> None:
+        if self.settings.push_pr_updates:
+            update = Update("pr", self.worker, note, channel=channel)
+            self.hub.notify_others(self.worker, update)
+
     async def _pr_list(self, **_) -> str:
         lines = [f"#{p.id} [{p.status}] {p.author}: {p.title}" for p in self.git.prs]
         return "\n".join(lines) or "(no pull requests)"
 
     async def _pr_read(self, id: int, **_) -> str:
-        return await self.git.diff(id)
+        pr = self.git.get(id)
+        discussion = "\n".join(pr.comments) or "(no comments)"
+        return f"Discussion:\n{discussion}\n\nDiff:\n{await self.git.diff(id)}"
 
     async def _pr_comment(self, id: int, text: str, **_) -> str:
         pr = self.git.get(id)
         self.hub.log.log("pr_comment", worker=self.worker, pr=id, text=text)
-        note = f"{self.worker} commented on #{pr.id}: {text}"
-        self.hub.notify_others(self.worker, Update("pr", self.worker, note))
+        pr.comments += (f"{self.worker}: {text}",)
+        self._announce(f"{self.worker} commented on #{pr.id}: {text}", "pr_comment")
         return "commented"
 
     async def _pr_open(self, title: str, **_) -> str:
         pr = await self.git.open_pr(self.worker, title)
         note = f"#{pr.id} opened by {self.worker}: {pr.title}"
-        self.hub.notify_others(self.worker, Update("pr", self.worker, note))
+        self._announce(note)
         return f"PR #{pr.id}"
 
     async def _integrate(self, title: str, **_) -> str:
@@ -192,7 +201,7 @@ class Toolbox:
             raise CoordinationError(f"rejected: {result.reason}")
         self.votes.integrated(result.commit)
         note = f"#{result.pr.id} by {self.worker} merged into main: {result.pr.title}"
-        self.hub.notify_others(self.worker, Update("pr", self.worker, note))
+        self._announce(note)
         return f"merged PR #{result.pr.id} into main"
 
     async def _vote_done(self, **_) -> str:

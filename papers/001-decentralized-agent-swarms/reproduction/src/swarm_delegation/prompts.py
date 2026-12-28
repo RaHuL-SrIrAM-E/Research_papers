@@ -2,6 +2,7 @@
 written from §6.2 and Table 10. Bump PROMPT_VERSION on any change.
 """
 
+from .channels import coordination_text
 from .config import Condition
 
 PROMPT_VERSION = "1"
@@ -13,17 +14,22 @@ When the task is complete, reply without calling a tool."""
 SWARM = """You are {name}, one of {n} equal agents ({peers}) working on the same task at the same \
 time. There is no coordinator: find useful work, and do not wait to be told.
 
-Your private Git worktree is {cwd}, on branch {name}. The task directory is {workdir}, where the \
-branch `main` is checked out. Where the task refers to {workdir}, work on the same relative path \
+{workspace} Where the task refers to {workdir}, work on the same relative path \
 in your worktree. Your changes reach the task directory only when you commit them and call \
 `integrate`. If it reports that main has advanced, run `git merge main`, resolve conflicts, \
 commit and call it again.
 
-Coordinate through the Board (`board_post`, `board_read`), direct messages (`send_direct`, \
-`send_broadcast`) and pull requests (`pr_list`, `pr_read`, `pr_comment`, `pr_open`). Before \
-starting on something, post a claim naming each deliverable (an output file, a module or a fix). \
-Share findings that help your peers. Updates from peers appear in your context.
+{coordination}
 When you have nothing to do for now, reply without calling a tool; you will be woken."""
+
+WORKSPACE = {
+    "shared": "Your private Git worktree is {cwd}, on branch {name}. The task directory is "
+    "{workdir}, where the branch `main` is checked out.",
+    "separate": "You work in your own container, which no peer can see. Your private Git "
+    "worktree is {cwd}, on branch {name}. {workdir} in your container holds the original task "
+    "files and is not graded; `main` is checked out in the task directory of a separate grading "
+    "environment.",
+}
 
 OWNERSHIP = """Ownership rule: the worker whose claim for a deliverable appeared first on the \
 Board owns it and is its only writer. If a peer owns a deliverable, claim a different role and \
@@ -42,9 +48,15 @@ def system_prompt(
 ) -> str:
     if not condition.coordination:
         return BASE.format(name=name, cwd=cwd)
+    workspace = WORKSPACE[condition.workspace].format(name=name, cwd=cwd, workdir=workdir)
     parts = [
         SWARM.format(
-            name=name, n=condition.n_agents, peers=", ".join(peers), cwd=cwd, workdir=workdir
+            name=name,
+            n=condition.n_agents,
+            peers=", ".join(peers) or "no peers",
+            workdir=workdir,
+            workspace=workspace,
+            coordination=coordination_text(condition.channels),
         )
     ]
     if condition.ownership_rule:

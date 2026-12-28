@@ -1,6 +1,7 @@
 """Harbor custom agent. Imported by Harbor (Python 3.12+), never by the core package."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from harbor.agents.base import BaseAgent
@@ -13,11 +14,18 @@ from .config import ConfigError, load_experiment
 from .env import ExecResult
 from .events import EventLog
 from .llm import client_factory
+from .separate import DockerPeers
 
 
 class HarborEnvironment:
     def __init__(self, environment: BaseEnvironment):
         self.environment = environment
+
+    async def get_file(self, remote: str, local: Path) -> None:
+        await self.environment.download_file(remote, local)
+
+    async def put_file(self, local: Path, remote: str) -> None:
+        await self.environment.upload_file(local, remote)
 
     async def exec(self, command, *, cwd=None, env=None, timeout=60.0) -> ExecResult:
         try:
@@ -54,12 +62,16 @@ class SwarmHarborAgent(BaseAgent):
         config = load_experiment(config_path)
         if config.model.provider != "scripted" and not trial["allow_paid_calls"]:
             raise ConfigError("paid model calls were not allowed for this trial")
+        if "horizon_sec" in trial:
+            swarm_settings = replace(config.swarm, horizon_sec=trial["horizon_sec"])
+            config = replace(config, swarm=swarm_settings)
         condition = next(c for c in config.conditions if c.name == trial["condition"])
         artifacts = Path(trial["run_dir"]) / "artifacts"
         log = EventLog(artifacts / "events.jsonl")
         swarm = build_swarm(
             config, condition, HarborEnvironment(environment),
             client_factory(config.model, base_dir=config.base_dir), log, trial["max_cost_usd"],
+            DockerPeers() if condition.workspace == "separate" else None,
         )
         try:
             await swarm.run(instruction)

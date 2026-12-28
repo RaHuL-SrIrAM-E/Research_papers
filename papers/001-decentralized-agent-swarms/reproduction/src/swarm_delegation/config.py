@@ -5,6 +5,8 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from .channels import ALL_CHANNELS, BOARD, DIRECT, PR
+
 
 class ConfigError(ValueError):
     pass
@@ -37,9 +39,11 @@ class Pricing:
 @dataclass(frozen=True)
 class SwarmSettings:
     horizon_sec: float = 900.0  # adjusted time (App. J.2)
+    horizon_fraction: float | None = None  # of each task's official timeout (App. C)
     wall_limit_sec: float = 3600.0  # hard safety cap, not from the paper
     idle_timeout_sec: float = 600.0  # Table 7
     board_view_limit: int = 30  # U2
+    push_pr_updates: bool = True  # unspecified: are PR events delivered, or only read?
     tool_timeout_sec: float = 300.0
     tool_output_chars: int = 20_000
     max_context_tokens: int = 800_000
@@ -60,8 +64,19 @@ class Condition:
     ownership_rule: bool = False  # O: instruction only (Table 10)
     fast_dm: bool = False  # D
     completion_voting: bool = False  # V
+    channels: tuple[str, ...] = ALL_CHANNELS  # Full
+    workspace: str = "shared"  # or "separate": one container per worker
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "channels", tuple(self.channels))
+        if self.workspace not in ("shared", "separate"):
+            raise ConfigError("workspace must be shared or separate")
+        if set(self.channels) - set(ALL_CHANNELS) or PR not in self.channels:
+            raise ConfigError(f"channels must include pr and be among {list(ALL_CHANNELS)}")
+        if self.ownership_rule and not {BOARD, DIRECT} <= set(self.channels):
+            raise ConfigError("the ownership rule needs the board and direct channels")
+        if self.fast_dm and DIRECT not in self.channels:
+            raise ConfigError("fast DM delivery needs the direct channel")
         if self.n_agents < 1:
             raise ConfigError("n_agents must be at least 1")
         if not self.coordination:

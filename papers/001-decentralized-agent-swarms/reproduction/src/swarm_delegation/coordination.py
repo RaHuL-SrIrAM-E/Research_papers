@@ -2,7 +2,8 @@
 
 import asyncio
 import posixpath
-from dataclasses import asdict, dataclass, field
+import time
+from dataclasses import asdict, dataclass, field, replace
 
 from .events import EventLog
 
@@ -19,6 +20,9 @@ class Update:
     sender: str
     text: str
     claim_id: int | None = None
+    channel: str = ""  # for metrics: direct, broadcast, board, pr_comment or pr (harness notice)
+    ref: int = 0  # set when queued
+    queued_at: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -70,8 +74,16 @@ class Hub:
         self.owners: dict[str, str] = {}
         self.inboxes = {w: Inbox() for w in workers}
         self.messages: list[tuple[str, str, str]] = []
+        self._sent = 0
 
     def _push(self, to: str, update: Update) -> None:
+        self._sent += 1
+        channel = update.channel or update.kind
+        update = replace(update, channel=channel, ref=self._sent, queued_at=time.monotonic())
+        self.log.log(
+            "queued", ref=update.ref, to=to, sender=update.sender, channel=channel,
+            chars=len(update.text),
+        )
         self.inboxes[to].pending.append(update)
         self.inboxes[to].arrived.set()
 
@@ -115,11 +127,11 @@ class Hub:
         inbox = self.inboxes[reader]
         inbox.known_claims.update(e.id for e in shown if e.type == "claim")
         ids = {e.id for e in shown}
-        inbox.pending = [
-            u
-            for u in inbox.pending
-            if not (u.kind == "board" and int(u.text[1:].split()[0]) in ids)
+        read = [
+            u for u in inbox.pending if u.kind == "board" and int(u.text[1:].split()[0]) in ids
         ]
+        inbox.pending = [u for u in inbox.pending if u not in read]
+        self._delivered(reader, read, "board_read")
         return "\n".join(e.render() for e in shown) or "(no entries)"
 
     def send(self, sender: str, recipient: str | None, text: str) -> None:
@@ -130,8 +142,25 @@ class Hub:
             raise CoordinationError("text must not be empty")
         for to in [recipient] if recipient else [w for w in self.workers if w != sender]:
             self.messages.append((sender, to, text))
-            self._push(to, Update("dm", sender, text))
+            channel = "direct" if recipient else "broadcast"
+            self._push(to, Update("dm", sender, text, channel=channel))
         self.log.log("message", sender=sender, recipient=recipient or "*", text=text)
+
+    def _delivered(self, worker: str, updates: list[Update], how: str) -> None:
+        if not updates:
+            return
+        now = time.monotonic()
+        items = [
+            {
+                "ref": u.ref,
+                "channel": u.channel,
+                "sender": u.sender,
+                "chars": len(u.text),
+                "latency": now - u.queued_at,
+            }
+            for u in updates
+        ]
+        self.log.log("delivery", worker=worker, how=how, count=len(items), items=items)
 
     def deliver(self, worker: str, *, kinds: tuple[str, ...] | None = None) -> str:
         """Hand over pending updates, direct messages first. Returns "" if none."""
@@ -153,7 +182,7 @@ class Hub:
         lines = [f"DM from {u.sender}: {u.text}" for u in dms]
         lines += [f"Board {u.text}" for u in board]
         lines += [f"PR: {u.text}" for u in prs]
-        self.log.log("delivery", worker=worker, count=len(lines))
+        self._delivered(worker, dms + board + prs, "push")
         return "\n".join(lines)
 
 

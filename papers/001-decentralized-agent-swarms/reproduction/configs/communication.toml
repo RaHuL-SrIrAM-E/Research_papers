@@ -1,0 +1,54 @@
+# Communication-channel ablation (§2.1, §3.3, Table 5) on Terminal-Bench 2.1.
+# Only the channels vary within a swarm size. No delegation rule is enabled.
+conditions = [
+  "communication/full_n1.toml",
+  "communication/pr_board_n1.toml",
+  "communication/pr_only_n1.toml",
+  "communication/full_n4.toml",
+  "communication/pr_board_n4.toml",
+  "communication/pr_only_n4.toml",
+  "communication/full_n8.toml",
+  "communication/pr_board_n8.toml",
+  "communication/pr_only_n8.toml",
+]
+
+[experiment]
+name = "tb21-communication"  # results resume by this name
+rounds = 3
+seed = 0
+
+# The paper ran this ablation on SimSwarm with Qwen3.8-27B, served on its own GPUs.
+# This assumes an OpenAI-compatible Responses endpoint, which you must provide.
+# Model id, endpoint and reasoning setting are placeholders: check them for your server.
+[model]
+provider = "openai_responses"
+model = "Qwen/Qwen3.8-27B"
+base_url = "http://localhost:8000/v1"
+api_key_env = "COMMS_API_KEY"  # any non-empty value if your server needs none
+reasoning_effort = "high"  # main evaluation (App. J.2)
+
+[pricing]  # zero for a self-hosted server; set real prices for a paid API
+input = 0.0
+cached_input = 0.0
+output = 0.0
+
+[budget]  # binds only when prices are above zero
+max_cost_usd_per_run = 2.0
+max_cost_usd_total = 100.0
+
+[swarm]
+horizon_fraction = 0.5  # of each task's official timeout: 15, 20 or 30 min (App. C)
+wall_limit_sec = 7200  # safety cap, ours
+idle_timeout_sec = 600
+board_view_limit = 30
+max_context_tokens = 240000  # set to your server's context limit
+workdir = "auto"
+git_install_command = "(apt-get update && apt-get install -y git) || apk add git"
+reference_cost = "reference_cost_qwen3.8-27b.toml"
+
+[benchmark]
+kind = "terminal_bench"
+tasks_dir = ""  # or pass --tasks-dir
+task_list = "tasks_tb21.txt"
+harbor_command = "harbor"
+agent_timeout_multiplier = 5.0  # must exceed wall_limit_sec for a 1800 s task

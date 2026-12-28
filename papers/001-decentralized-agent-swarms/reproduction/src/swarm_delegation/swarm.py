@@ -15,6 +15,7 @@ from .events import EventLog
 from .gitrepo import GitWorkspace
 from .llm import ClientFactory
 from .metrics import duplicate_prs, racing_claims
+from .separate import PeerProvider, SeparateGitWorkspace
 from .tools import Toolbox
 from .verification import CommandVerifier
 
@@ -31,7 +32,11 @@ class Swarm:
         reference: Callable[[int, int], float] | None = None,
         pricing: Pricing | None = None,
         max_cost_usd: float | None = None,
+        peers: PeerProvider | None = None,
     ):
+        if condition.workspace == "separate" and peers is None:
+            raise ValueError("separate workspaces need a peer provider")
+        self.peers = peers
         self.condition, self.settings, self.env, self.clients = condition, settings, env, clients
         self.log, self.reference = log, reference
         self.pricing, self.max_cost_usd = pricing, max_cost_usd
@@ -46,27 +51,41 @@ class Swarm:
         result = await self.env.exec("pwd", timeout=30)
         return result.stdout.strip()
 
-    async def _ensure_git(self) -> None:
-        if (await self.env.exec("command -v git", timeout=30)).ok:
+    async def _ensure_git(self, env: Environment) -> None:
+        if (await env.exec("command -v git", timeout=30)).ok:
             return
         if self.settings.git_install_command:
             self.log.log("installing_git", command=self.settings.git_install_command)
-            await self.env.exec(self.settings.git_install_command, timeout=600)
-        if not (await self.env.exec("command -v git", timeout=30)).ok:
+            await env.exec(self.settings.git_install_command, timeout=600)
+        if not (await env.exec("command -v git", timeout=30)).ok:
             raise RuntimeError("git is not available in the task environment")
 
     async def run(self, task: str) -> dict[str, Any]:
+        try:
+            return await self._run(task)
+        finally:
+            if self.peers and self.condition.workspace == "separate":
+                await self.peers.close()
+
+    async def _run(self, task: str) -> dict[str, Any]:
         workdir = await self._workdir()
         condition, settings = self.condition, self.settings
+        environments: dict[str, Environment] = {}
         if condition.coordination:
-            await self._ensure_git()
+            await self._ensure_git(self.env)
             verifier = None
             if settings.verify_command:
                 verifier = CommandVerifier(settings.verify_command, settings.tool_timeout_sec)
-            self.git = GitWorkspace(
-                self.env, workdir, settings.state_dir, self.log,
-                verifier=verifier, max_file_mb=settings.max_snapshot_file_mb,
-            )
+            options: dict[str, Any] = {
+                "verifier": verifier,
+                "max_file_mb": settings.max_snapshot_file_mb,
+            }
+            workspace = GitWorkspace
+            if condition.workspace == "separate":
+                environments = await self.peers.start(self.env, workdir, self.names)
+                await asyncio.gather(*(self._ensure_git(e) for e in environments.values()))
+                workspace, options["peers"] = SeparateGitWorkspace, environments
+            self.git = workspace(self.env, workdir, settings.state_dir, self.log, **options)
             await self.git.setup(self.names)
         hub = Hub(self.names, self.log, board_view_limit=settings.board_view_limit)
         clock = AdjustedClock(condition.n_agents, self.reference)  # starts after setup
@@ -77,9 +96,8 @@ class Swarm:
         self.state = state
         for name in self.names:
             cwd = self.git.worktrees[name] if self.git else posixpath.normpath(workdir)
-            toolbox = Toolbox(
-                name, cwd, condition, settings, self.env, hub, self.git, state.votes
-            )
+            env = environments.get(name, self.env)
+            toolbox = Toolbox(name, cwd, condition, settings, env, hub, self.git, state.votes)
             peers = [p for p in self.names if p != name]
             system = prompts.system_prompt(condition, name, peers, cwd, workdir)
             self.log.log("system_prompt", worker=name, text=system)
@@ -111,6 +129,9 @@ class Swarm:
         racing, claims = racing_claims(state.hub.claims)
         return {
             "stop_reason": state.stop_reason or "cancelled",
+            "horizon_sec": self.settings.horizon_sec,
+            "channels": list(self.condition.channels),
+            "workspace": self.condition.workspace,
             "usage": state.totals.as_dict(),
             "wall_time_sec": state.clock.wall(),
             "adjusted_time_sec": state.clock.adjusted(),
