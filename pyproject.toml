@@ -19,7 +19,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 packages = ["shared"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "papers"]
 pythonpath = ["."]
 
 [tool.ruff]

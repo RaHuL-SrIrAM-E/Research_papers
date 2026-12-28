@@ -1,0 +1,7 @@
+[condition]
+name = "swarm_unrestricted"
+n_agents = 4
+coordination = true
+ownership_rule = false
+fast_dm = false
+completion_voting = false

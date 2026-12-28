@@ -1,0 +1,13 @@
+# Figure 17 (p.19), Qwen3.8-27B panel, rounded seconds as printed.
+# The delegation study charges this table to GPT-6-Luna runs (App. J.2).
+input_tokens = [8000, 16000, 32000, 64000, 128000, 240000]
+output_tokens = [512, 1000, 2000, 4000, 8000, 16000]
+# one row per output length, one column per input length
+seconds = [
+  [4, 4, 5, 6, 9, 16],
+  [7, 8, 8, 10, 13, 21],
+  [14, 15, 16, 17, 22, 31],
+  [28, 29, 30, 33, 38, 50],
+  [57, 57, 59, 63, 72, 88],
+  [114, 115, 118, 125, 139, 165],
+]

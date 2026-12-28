@@ -1,6 +1,11 @@
 # Reproduction plan
 
-A proposal, not yet approved. Nothing here is implemented.
+The plan written before implementation, kept for reference. Status on 28 December 2026: the baseline, DO and
+DOV conditions plus a single-agent baseline are implemented and tested offline (`../README.md`). Departures
+from this plan: the TB2.1 integration runs through Harbor, not a Codex CLI pilot (step 1); DOV+PS and rules P
+and S (step 8) are not implemented; "separate workspace" and channel ablations are not implemented. No pilot
+or experiment has been run, so steps 10 and 11 and the pilot gate are open. Departures from the paper are in
+`../deviations.md`.
 
 ## Scope
 

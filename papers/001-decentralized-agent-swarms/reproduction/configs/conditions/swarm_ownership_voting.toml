@@ -1,0 +1,7 @@
+[condition]
+name = "swarm_ownership_voting"
+n_agents = 4
+coordination = true
+ownership_rule = true
+fast_dm = true
+completion_voting = true

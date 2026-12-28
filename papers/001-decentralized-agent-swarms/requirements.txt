@@ -1,1 +1,3 @@
-# Add this paper's dependencies here, with pinned versions.
+# Only needed to run Terminal-Bench tasks; requires Python >= 3.12.
+# The implementation itself and its tests use the standard library.
+harbor==0.32.0

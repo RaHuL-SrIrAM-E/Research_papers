@@ -1,0 +1,55 @@
+# Work-delegation study (§6.2, App. J.2). No keys belong in this file.
+conditions = [
+  "conditions/single_agent.toml",          # added by us; not part of §6.2
+  "conditions/swarm_unrestricted.toml",    # paper: SimSwarm
+  "conditions/swarm_ownership.toml",       # paper: DO (App. J.5)
+  "conditions/swarm_ownership_voting.toml",  # paper: DOV
+]
+
+[experiment]
+name = "tb21-delegation"  # results resume by this name: change it when settings change
+rounds = 3
+seed = 0
+
+[model]
+provider = "openai_responses"
+model = "gpt-6-luna"
+api_key_env = "OPENAI_API_KEY"
+base_url = "https://api.openai.com/v1"
+reasoning_effort = "medium"
+
+[pricing]  # USD per million tokens, as listed on 2026-12-28; check before running
+input = 0.10
+cached_input = 0.01
+cache_write = 0.125
+output = 0.50
+
+[judge]
+model = "gpt-6.1-sol"
+reasoning_effort = "medium"
+
+[judge_pricing]
+input = 2.00
+cached_input = 0.10
+output = 10.00
+
+[budget]
+max_cost_usd_per_run = 2.0
+max_cost_usd_total = 100.0
+
+[swarm]
+horizon_sec = 900
+wall_limit_sec = 3600
+idle_timeout_sec = 600
+board_view_limit = 30
+workdir = "auto"
+# Runs inside the task container if git is missing.
+git_install_command = "(apt-get update && apt-get install -y git) || apk add git"
+reference_cost = "reference_cost_qwen3.8-27b.toml"
+
+[benchmark]
+kind = "terminal_bench"
+tasks_dir = ""  # set to <your checkout>/terminal-bench-2-1/tasks
+task_list = "tasks_tb21.txt"
+harbor_command = "harbor"
+agent_timeout_multiplier = 4.0

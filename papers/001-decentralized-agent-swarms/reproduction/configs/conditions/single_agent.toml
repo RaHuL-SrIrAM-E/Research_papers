@@ -1,0 +1,7 @@
+[condition]
+name = "single_agent"
+n_agents = 1
+coordination = false
+ownership_rule = false
+fast_dm = false
+completion_voting = false
