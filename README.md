@@ -1,11 +1,13 @@
-# Agent Research Lab
+# Research Papers
 
 Reproducing research papers, validating their findings, then investigating what they leave open.
 
 ## Lifecycle
 
 Each paper moves through: **analysis → faithful reproduction → validation → investigation → extensions → report**.
-See [docs/research-methodology.md](docs/research-methodology.md).
+- [Research methodology](docs/research-methodology.md): the stages and when each is done
+- [Reproduction guidelines](docs/reproduction-guidelines.md): staying faithful to a paper
+- [Experiment standards](docs/experiment-standards.md): run records and reporting
 
 **The core rule:** a modified implementation is never presented as a reproduction.
 
@@ -17,7 +19,7 @@ See [docs/research-methodology.md](docs/research-methodology.md).
 | `shared/` | Paper-agnostic infrastructure |
 | `datasets/` | Dataset documentation; the data itself is not committed |
 | `scripts/` | Repository tooling |
-| `docs/` | Methodology |
+| `docs/` | Methodology and standards |
 | `tests/` | Tests for `shared/` and `scripts/` |
 
 ## Setup
@@ -41,4 +43,5 @@ ruff check .
 
 ## License
 
-MIT, for the code in this repository. Papers and datasets keep their own licenses.
+[Apache License 2.0](LICENSE), for this repository's own work; see [NOTICE](NOTICE).
+Papers, datasets and third-party code keep their own licenses.

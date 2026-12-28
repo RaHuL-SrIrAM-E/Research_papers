@@ -10,17 +10,23 @@ from pathlib import Path
 PAPERS = Path(__file__).resolve().parents[1] / "papers"
 
 
+def _imports_extensions(node: ast.AST) -> bool:
+    """True for `extensions...` or a relative path through it, not e.g. `markdown.extensions`."""
+    if isinstance(node, ast.Import):
+        return any(a.name.split(".")[0] == "extensions" for a in node.names)
+    if not isinstance(node, ast.ImportFrom):
+        return False
+    module = node.module.split(".") if node.module else []
+    if node.level == 0:
+        return module[:1] == ["extensions"]
+    return "extensions" in module or any(a.name == "extensions" for a in node.names)
+
+
 def violations(papers: Path = PAPERS) -> list[str]:
     found = []
     for file in sorted(papers.glob("*/reproduction/**/*.py")):
         for node in ast.walk(ast.parse(file.read_text(), filename=str(file))):
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                names = [node.module or "", *(a.name for a in node.names)]
-            else:
-                continue
-            if any("extensions" in name.split(".") for name in names):
+            if _imports_extensions(node):
                 found.append(f"{file}:{node.lineno}: reproduction imports from extensions")
     return found
 

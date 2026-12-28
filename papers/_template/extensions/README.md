@@ -1,4 +1,5 @@
 # Extensions
 
-One directory per hypothesis (`h01-short-name/`). Before running, write in its `README.md`:
+One directory per hypothesis, named like `h01_short_name/` (underscores, so Python can import it).
+Run tracking refuses an extension run without its `README.md`. Before running, write there:
 the hypothesis, the change, the baseline (a reproduction run ID) and what result would refute it.

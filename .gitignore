@@ -16,7 +16,7 @@ dist/
 # data, weights and bulky run outputs
 /datasets/*
 !/datasets/README.md
-papers/**/data/
+papers/*/data/
 papers/**/artifacts/
 *.pt
 *.safetensors

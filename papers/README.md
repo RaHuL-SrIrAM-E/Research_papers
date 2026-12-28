@@ -4,4 +4,4 @@ One directory per paper, created with `scripts/new_paper.py`. `_template/` is th
 
 | Paper | Stage | Reproduction outcome |
 | --- | --- | --- |
-| _none yet_ | | |
+| [001: Decentralized Agent Swarms](001-decentralized-agent-swarms/) | analysis | not yet evaluated |
