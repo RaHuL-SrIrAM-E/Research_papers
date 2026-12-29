@@ -32,7 +32,7 @@ from swarm_delegation.report import render, summarise
 def mock_config(**overrides):
     config = load_experiment(CONFIGS / "experiment.toml")
     swarm = type(config.swarm)(
-        **{**config.swarm.__dict__, "idle_timeout_sec": 0.05, "horizon_sec": 1.0,
+        **{**config.swarm.__dict__, "idle_timeout_sec": 0.05, "horizon_sec": 8.0,
            "wall_limit_sec": 30, "reference_cost": ""}
     )
     base = {**config.__dict__, "swarm": swarm, "rounds": 1,

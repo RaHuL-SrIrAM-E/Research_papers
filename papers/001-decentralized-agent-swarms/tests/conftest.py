@@ -59,9 +59,29 @@ class Harness:
         config = config or settings(self.root, horizon_sec=1.5)
         return Swarm(cond, config, self.env, self.clients.__getitem__, self.log, **kwargs)
 
-    def run(self, cond=None, scripts=None, **kwargs):
+    def run(self, cond=None, scripts=None, *, finish=False, **kwargs):
+        """With finish=True the run ends once every script has been played, instead of
+        after a number of seconds, so that a slow machine cannot change the outcome.
+        """
+        if finish:
+            kwargs.setdefault("config", settings(self.root, horizon_sec=120))
         swarm = self.swarm(cond, scripts, **kwargs)
+        if finish:
+            self._stop_when_played(swarm, scripts or {})
         return swarm, asyncio.run(swarm.run("do the task"))
+
+    def _stop_when_played(self, swarm, scripts):
+        for _name, client in self.clients.items():
+            complete = client.complete
+
+            async def wrapped(request, complete=complete):
+                response = await complete(request)
+                # One request beyond the script shows that its last step was carried out.
+                if all(len(c.requests) > len(scripts.get(n, [])) for n, c in self.clients.items()):
+                    swarm.state.stop("script_done")
+                return response
+
+            client.complete = wrapped
 
 
 @pytest.fixture
@@ -82,3 +102,8 @@ def commit(path, text):
 
 
 INTEGRATE = call("integrate", title="change")
+
+
+def after(log, kind, step):
+    """The step is issued only once the run has logged an event of this kind."""
+    return {**step, "until": lambda: bool(log.of(kind))}

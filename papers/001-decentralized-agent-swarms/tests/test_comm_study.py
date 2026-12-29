@@ -4,7 +4,7 @@ import shutil
 from dataclasses import replace
 
 import pytest
-from conftest import CONFIGS, INTEGRATE, call, commit, condition, settings, shell
+from conftest import CONFIGS, INTEGRATE, after, call, commit, condition, settings, shell
 from swarm_communication import cli
 from swarm_communication.metrics import compute
 from swarm_communication.mock import script
@@ -112,7 +112,7 @@ def test_full_channel_prompt_text_is_unchanged_from_the_delegation_study(harness
 def test_a_disabled_channel_cannot_be_used(harness):
     scripts = {"w1": [call("send_broadcast", text="psst"),
                       call("board_post", type="fact", text="psst")]}
-    harness.run(condition(channels=PR_ONLY), scripts)
+    harness.run(condition(channels=PR_ONLY), scripts, finish=True)
     assert all("unknown tool" in o for o in outputs(harness.clients["w1"]))
     assert not harness.log.of("queued") and "psst" not in seen(harness.clients["w2"])
 
@@ -122,10 +122,10 @@ def test_pr_discussion_is_pushed_or_only_read(harness, push):
     scripts = {
         "w1": [commit("a.txt", "x"), call("pr_open", title="t"),
                call("pr_comment", id=1, text="please review this")],
-        "w2": [{"delay": 0.5, **shell("true")}, {"delay": 0.2, **call("pr_read", id=1)}],
+        "w2": [after(harness.log, "pr_comment", shell("true")), call("pr_read", id=1)],
     }
-    config = settings(harness.root, horizon_sec=1.5, push_pr_updates=push)
-    harness.run(condition(channels=PR_ONLY), scripts, config=config)
+    config = settings(harness.root, horizon_sec=120, push_pr_updates=push)
+    harness.run(condition(channels=PR_ONLY), scripts, config=config, finish=True)
     client = harness.clients["w2"]
     assert "please review this" in outputs(client)[1]  # pr_read always shows it
     pushed = [e for e in harness.log.of("delivery") if e["worker"] == "w2"]
@@ -138,7 +138,7 @@ def test_pr_discussion_is_pushed_or_only_read(harness, push):
 def test_delivery_is_recorded_with_latency_and_undelivered_copies(harness):
     scripts = {
         "w1": [call("send_broadcast", text="hello all")],
-        "w2": [{"delay": 0.3, **call("board_read")}],
+        "w2": [after(harness.log, "message", {"delay": 0.3, **call("board_read")})],
         "w3": [{"delay": 30}],  # never gets another turn
     }
     swarm = harness.swarm(condition(n_agents=3), scripts, config=settings(harness.root,
@@ -214,8 +214,7 @@ def test_an_empty_run_has_metrics():
 def separate_run(harness, scripts, **kwargs):
     peers = LocalPeers()
     cond = condition(workspace="separate")
-    config = settings(harness.root, horizon_sec=2.5)
-    swarm, result = harness.run(cond, scripts, config=config, peers=peers, **kwargs)
+    swarm, result = harness.run(cond, scripts, finish=True, peers=peers, **kwargs)
     return peers, swarm, result
 
 
@@ -224,7 +223,7 @@ def test_peers_exchange_work_only_through_main_and_prs(harness):
     probe = "git branch --format='%(refname:short)' | tr '\\n' ' '; cat given.txt"
     scripts = {
         "w1": [commit("a.txt", "one"), INTEGRATE],
-        "w2": [shell(probe), {"delay": 0.8, **commit("b.txt", "two")}, INTEGRATE,
+        "w2": [shell(probe), after(harness.log, "merge", commit("b.txt", "two")), INTEGRATE,
                shell("git merge -q --no-edit main && cat a.txt"), INTEGRATE],
     }
     peers, swarm, result = separate_run(harness, scripts)
@@ -239,7 +238,8 @@ def test_peers_exchange_work_only_through_main_and_prs(harness):
 def test_conflicts_and_unmerged_prs_cross_workspaces(harness):
     scripts = {
         "w1": [commit("same.txt", "one"), INTEGRATE],
-        "w2": [{"delay": 0.6, **commit("same.txt", "two")}, call("pr_open", title="mine"),
+        "w2": [after(harness.log, "merge", commit("same.txt", "two")),
+               call("pr_open", title="mine"),
                shell("git merge --no-edit main"),
                shell("echo both > same.txt && git commit -qam r"), INTEGRATE],
     }
@@ -273,10 +273,7 @@ def test_one_unreachable_peer_does_not_undo_a_merge(harness):
         return INTEGRATE
 
     scripts = {"w1": [commit("a.txt", "one"), break_then_integrate]}
-    _, result = harness.run(
-        condition(workspace="separate"), scripts,
-        config=settings(harness.root, horizon_sec=2.5), peers=peers,
-    )
+    _, result = harness.run(condition(workspace="separate"), scripts, finish=True, peers=peers)
     assert result["merges"] == 1 and (harness.workdir / "a.txt").exists()
     assert harness.log.of("publish_failed")[0]["worker"] == "w2"
 
@@ -384,8 +381,8 @@ def test_horizon_is_half_the_official_timeout(tmp_path):
 def test_records_carry_metrics_and_are_compared_with_full(tmp_path):
     (tmp_path / "analysis.md").write_text("x")
     config = study()
-    swarm = replace(config.swarm, idle_timeout_sec=0.2, horizon_sec=1.5, horizon_fraction=None,
-                    wall_limit_sec=20, reference_cost="")
+    swarm = replace(config.swarm, idle_timeout_sec=0.2, horizon_sec=8, horizon_fraction=None,
+                    wall_limit_sec=60, reference_cost="")
     config = replace(config, swarm=swarm, rounds=1, pricing=Pricing(0, 0, 0),
                      model=ModelConfig(provider="scripted", model="m"))
     names = ["full_n4", "pr_only_n4"]

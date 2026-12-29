@@ -63,7 +63,7 @@ def mock(config: ExperimentConfig, args) -> None:
     output = mock_paper_dir(Path(args.output or tempfile.mkdtemp(prefix="swarm-mock-")))
     scripted = ModelConfig(provider="scripted", model="scripted")
     swarm = type(config.swarm)(
-        **{**config.swarm.__dict__, "idle_timeout_sec": 0.2, "horizon_sec": 3.0,
+        **{**config.swarm.__dict__, "idle_timeout_sec": 0.2, "horizon_sec": 8.0,
            "wall_limit_sec": 30.0, "reference_cost": ""}
     )
     config = type(config)(**{**config.__dict__, "model": scripted, "swarm": swarm, "rounds": 1})

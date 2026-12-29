@@ -123,9 +123,9 @@ def test_verification_gates_the_merge(harness, command, accepted):
 def test_identical_work_by_two_authors_counts_as_a_duplicate(harness):
     scripts = {
         "w1": [commit("a.txt", "same"), INTEGRATE],
-        "w2": [commit("a.txt", "same"), {"delay": 0.3, **INTEGRATE}],
+        "w2": [commit("a.txt", "same"), after(harness.log, "merge", INTEGRATE)],
     }
-    _, result = harness.run(condition(), scripts)
+    _, result = harness.run(condition(), scripts, finish=True)
     assert result["duplicate_prs_proxy"] == 1 and result["prs"] == 2
 
 
@@ -145,5 +145,6 @@ def test_missing_git_without_install_command_fails(harness):
 
 
 def test_shell_tool_commits_are_not_delivered_without_integrate(harness):
-    _, result = harness.run(condition(), {"w1": [commit("a.txt", "x"), shell("true")]})
+    _, result = harness.run(condition(), {"w1": [commit("a.txt", "x"), shell("true")]},
+                            finish=True)
     assert not (harness.workdir / "a.txt").exists() and result["merges"] == 0

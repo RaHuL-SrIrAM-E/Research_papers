@@ -30,7 +30,7 @@ def mock(config: ExperimentConfig, args) -> None:
     validate(config)
     output = base.mock_paper_dir(Path(args.output or tempfile.mkdtemp(prefix="comms-mock-")))
     swarm = replace(
-        config.swarm, idle_timeout_sec=0.3, horizon_sec=2.5, horizon_fraction=None,
+        config.swarm, idle_timeout_sec=0.3, horizon_sec=8.0, horizon_fraction=None,
         wall_limit_sec=30.0, reference_cost="",
     )
     config = replace(

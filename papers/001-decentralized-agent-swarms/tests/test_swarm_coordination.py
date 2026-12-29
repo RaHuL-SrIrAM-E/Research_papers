@@ -1,5 +1,5 @@
 import pytest
-from conftest import call, commit, condition
+from conftest import after, call, commit, condition
 from swarm_delegation.coordination import CoordinationError, Hub, VoteTracker, normalise
 from swarm_delegation.events import EventLog
 from swarm_delegation.metrics import racing_claims
@@ -95,9 +95,9 @@ def test_claims_are_advisory_under_the_ownership_rule(harness):
     claim = call("board_post", type="claim", text="mine", deliverables=["a.txt"])
     scripts = {
         "w1": [claim],
-        "w2": [{"delay": 0.2}, commit("a.txt", "w2"), call("integrate", title="t")],
+        "w2": [after(harness.log, "claim", commit("a.txt", "w2")), call("integrate", title="t")],
     }
     cond = condition(ownership_rule=True, fast_dm=True)
-    _, result = harness.run(cond, scripts)
+    _, result = harness.run(cond, scripts, finish=True)
     assert (harness.workdir / "a.txt").read_text() == "w2\n"
     assert result["ownership_violations"] == 1

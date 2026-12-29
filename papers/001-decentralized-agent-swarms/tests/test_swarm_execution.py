@@ -2,7 +2,7 @@ import asyncio
 import json
 
 import pytest
-from conftest import INTEGRATE, call, commit, condition, settings, shell
+from conftest import INTEGRATE, after, call, commit, condition, settings, shell
 from swarm_delegation.accounting import AdjustedClock
 from swarm_delegation.llm import (
     LLMError,
@@ -88,9 +88,9 @@ def test_unanimous_vote_ends_the_run(harness):
     vote = call("vote_done")
     scripts = {
         "w1": [commit("a.txt", "x"), INTEGRATE, vote],
-        "w2": [{"delay": 0.5, **vote}],
+        "w2": [after(harness.log, "merge", vote)],
     }
-    config = settings(harness.root)
+    config = settings(harness.root, horizon_sec=120)
     _, result = harness.run(condition(completion_voting=True), scripts, config=config)
     assert result["stop_reason"] == "vote" and result["votes"] == 2
     assert result["adjusted_time_sec"] < config.horizon_sec
@@ -108,7 +108,7 @@ def test_failed_worker_does_not_block_the_vote(harness):
         "w1": [commit("a.txt", "x"), INTEGRATE, {"delay": 0.3, **call("vote_done")}],
         "w2": [LLMError("bad request")],
     }
-    config = settings(harness.root)
+    config = settings(harness.root, horizon_sec=120)
     _, result = harness.run(condition(completion_voting=True), scripts, config=config)
     assert result["stop_reason"] == "vote"
     assert result["workers"]["w2"]["status"] == "failed"
@@ -125,12 +125,12 @@ def test_dm_arrives_after_a_shell_call_only_with_fast_dm(harness):
     for fast, expected in [(False, False), (True, True)]:
         scripts = {
             "w1": [call("send_direct", to="w2", text="stop, mine")],
-            "w2": [{"delay": 0.2, **shell("true")}],
+            "w2": [after(harness.log, "message", shell("true"))],
         }
         harness.log.events.clear()
-        config = settings(harness.root / f"{fast}", horizon_sec=1)
+        config = settings(harness.root / f"{fast}", horizon_sec=120)
         (harness.root / f"{fast}" / "app").mkdir(parents=True)
-        harness.run(condition(fast_dm=fast), scripts, config=config)
+        harness.run(condition(fast_dm=fast), scripts, config=config, finish=True)
         first = [e for e in harness.log.of("tool") if e["worker"] == "w2"][0]
         second_request = harness.clients["w2"].requests[1]
         outputs = [i["output"] for i in second_request.items if i["type"] == "tool_result"]

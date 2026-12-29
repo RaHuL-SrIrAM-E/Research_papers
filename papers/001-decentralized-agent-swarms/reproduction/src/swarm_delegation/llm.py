@@ -152,6 +152,8 @@ class ScriptedClient:
         if isinstance(step, BaseException):
             raise step
         await asyncio.sleep(step.get("delay", 0))
+        while "until" in step and not step["until"]():  # order workers without timing
+            await asyncio.sleep(0.01)
         items: list[Item] = []
         for name, arguments in step.get("calls", []):
             self._calls += 1
